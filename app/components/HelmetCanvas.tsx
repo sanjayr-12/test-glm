@@ -1,19 +1,79 @@
 "use client";
 
-import { Suspense, useRef } from "react";
+import { Suspense, useRef, useMemo } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import {
+  Environment,
+  ContactShadows,
+  useGLTF,
+  Html,
+} from "@react-three/drei";
 import { useInView } from "motion/react";
 import * as THREE from "three";
 
-function Helmet() {
+const HELMET_URL = "/helmet.glb";
+
+function HelmetModel() {
+  const { scene } = useGLTF(HELMET_URL);
   const group = useRef<THREE.Group>(null);
+
+  // Replace the model's materials with a premium, on-theme finish:
+  // glossy black shell with a subtle Ferrari-red sheen + tinted visor.
+  useMemo(() => {
+    scene.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+
+      const mats = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+
+      mesh.material = mats.map((m) => {
+        const name = (m?.name ?? "").toLowerCase();
+        const isGlass =
+          name.includes("glass") ||
+          name.includes("visor") ||
+          name.includes("lens") ||
+          name.includes("goggle");
+
+        if (isGlass) {
+          return new THREE.MeshPhysicalMaterial({
+            color: "#05060a",
+            metalness: 0.1,
+            roughness: 0.04,
+            clearcoat: 1,
+            clearcoatRoughness: 0.03,
+            envMapIntensity: 2,
+            transparent: true,
+            opacity: 0.92,
+          });
+        }
+
+        return new THREE.MeshPhysicalMaterial({
+          color: "#0b0b0e",
+          metalness: 0.55,
+          roughness: 0.18,
+          clearcoat: 1,
+          clearcoatRoughness: 0.12,
+          envMapIntensity: 1.6,
+          sheen: 0.4,
+          sheenColor: new THREE.Color("#ff2800"),
+          sheenRoughness: 0.5,
+        });
+      });
+
+      if (Array.isArray(mesh.material) && mesh.material.length === 1) {
+        mesh.material = mesh.material[0];
+      }
+    });
+  }, [scene]);
 
   useFrame((state, delta) => {
     if (!group.current) return;
     const t = state.clock.elapsedTime;
     const { x, y } = state.pointer;
 
+    // Gentle float + smooth mouse-tracking rotation (frame-rate independent)
     group.current.rotation.y = THREE.MathUtils.damp(
       group.current.rotation.y,
       x * 0.5,
@@ -22,127 +82,35 @@ function Helmet() {
     );
     group.current.rotation.x = THREE.MathUtils.damp(
       group.current.rotation.x,
-      -y * 0.3 - 0.06,
+      -y * 0.3,
       3,
       delta,
     );
     group.current.position.y = THREE.MathUtils.damp(
       group.current.position.y,
-      Math.sin(t * 0.8) * 0.06,
+      Math.sin(t * 0.8) * 0.08,
       3,
       delta,
     );
   });
 
   return (
-    <group ref={group} scale={[1, 1.08, 1.18]} rotation={[0, 0, 0]}>
-      {/* Shell — glossy black */}
-      <mesh>
-        <sphereGeometry args={[1, 96, 96]} />
-        <meshPhysicalMaterial
-          color="#0a0a0c"
-          metalness={0.55}
-          roughness={0.18}
-          clearcoat={1}
-          clearcoatRoughness={0.12}
-          envMapIntensity={1.3}
-        />
-      </mesh>
-
-      {/* Visor — tinted, reflective band across the front */}
-      <mesh>
-        <sphereGeometry
-          args={[1.012, 96, 96, 0, Math.PI, Math.PI / 2 - 0.12, 0.24]}
-        />
-        <meshPhysicalMaterial
-          color="#05060a"
-          metalness={0.2}
-          roughness={0.05}
-          clearcoat={1}
-          clearcoatRoughness={0.04}
-          envMapIntensity={1.6}
-          sheen={0.6}
-          sheenColor="#3a6df0"
-        />
-      </mesh>
-
-      {/* Ferrari red pinstripe trim along the lower visor edge */}
-      <mesh position={[0, -0.12, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.993, 0.008, 12, 140]} />
-        <meshStandardMaterial
-          color="#ff2800"
-          emissive="#ff2800"
-          emissiveIntensity={0.35}
-          roughness={0.4}
-          metalness={0.3}
-        />
-      </mesh>
-
-      {/* Chin bar — subtle lower-front contour */}
-      <mesh position={[0, -0.34, 0.34]} rotation={[0.35, 0, 0]}>
-        <sphereGeometry
-          args={[0.5, 48, 48, 0, Math.PI, Math.PI / 2 - 0.18, 0.36]}
-        />
-        <meshPhysicalMaterial
-          color="#0c0c0f"
-          metalness={0.5}
-          roughness={0.22}
-          clearcoat={1}
-          clearcoatRoughness={0.14}
-          envMapIntensity={1.2}
-        />
-      </mesh>
+    <group ref={group} scale={1.5} rotation={[0, 0, 0]}>
+      <primitive object={scene} />
     </group>
   );
 }
 
-function Scene() {
+function Loader() {
   return (
-    <>
-      <ambientLight intensity={0.25} />
-      <directionalLight position={[4, 6, 5]} intensity={1.1} />
-      <spotLight
-        position={[-5, 4, 2]}
-        angle={0.5}
-        penumbra={1}
-        intensity={20}
-        color="#ff3a1a"
-      />
-
-      <Helmet />
-
-      <Environment resolution={256} frames={1}>
-        <color attach="background" args={["#000000"]} />
-        <Lightformer
-          form="rect"
-          intensity={2.2}
-          position={[0, 3, 2]}
-          scale={[7, 3, 1]}
-          color="#ffffff"
-        />
-        <Lightformer
-          form="rect"
-          intensity={1.4}
-          position={[-3, 1, 2]}
-          scale={[3, 4, 1]}
-          color="#ff2800"
-        />
-        <Lightformer
-          form="rect"
-          intensity={0.9}
-          position={[3, -1, 2]}
-          scale={[3, 4, 1]}
-          color="#7e8bff"
-        />
-        <Lightformer
-          form="ring"
-          intensity={1.2}
-          position={[0, 0, 5]}
-          scale={[2, 2, 1]}
-          color="#ffffff"
-        />
-      </Environment>
-    </>
+    <Html center>
+      <div className="flex flex-col items-center gap-3">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-red" />
+        <span className="text-[0.6rem] uppercase tracking-[0.3em] text-muted">
+          Loading
+        </span>
+      </div>
+    </Html>
   );
 }
 
@@ -155,14 +123,41 @@ export default function HelmetCanvas() {
       <Canvas
         frameloop={inView ? "always" : "never"}
         dpr={[1, 2]}
-        gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
-        camera={{ position: [0, 0, 5], fov: 35 }}
+        gl={{
+          alpha: true,
+          antialias: true,
+          powerPreference: "high-performance",
+        }}
+        camera={{ position: [0, 0, 4.6], fov: 35 }}
         style={{ background: "transparent" }}
       >
-        <Suspense fallback={null}>
-          <Scene />
+        <ambientLight intensity={0.3} />
+        <directionalLight position={[4, 6, 5]} intensity={1.2} />
+        <spotLight
+          position={[-5, 4, 2]}
+          angle={0.5}
+          penumbra={1}
+          intensity={25}
+          color="#ff3a1a"
+        />
+
+        <Suspense fallback={<Loader />}>
+          <HelmetModel />
+          <Environment preset="city" />
         </Suspense>
+
+        <ContactShadows
+          position={[0, -1.35, 0]}
+          opacity={0.45}
+          scale={6}
+          blur={2.6}
+          far={4}
+          resolution={256}
+          color="#000000"
+        />
       </Canvas>
     </div>
   );
 }
+
+useGLTF.preload(HELMET_URL);
